@@ -1,0 +1,31 @@
+KENE AtmosRiser - OTOMATIK GUNCELLEME KITI
+==========================================
+
+ILK KURULUM (bir kere, ~3 dakika)
+  1) Bu klasoru Windows'ta bir yere cikarin.
+  2) KURULUM.bat dosyasina cift tiklayin.
+  3) Tarayici acilirsa GitHub'a giris yapin ve izin verin. (Sizden istenen tek sey bu.)
+  Script otomatik olarak: GitHub deposu olusturur, ucretsiz GitHub Pages'i acar,
+  GitHub Actions'i yukler, eklentiye guncelleme adresini yazar, ilk Release'i yayinlar
+  ve latest.json'un yayinlandigini kontrol eder.
+
+YENI SURUM CIKARMAK
+  Yeni eklenti zip'ini (adinda v1_0_8 gibi surum olsun) YENI-SURUM.bat uzerine surukleyip birakin.
+  Gerisi otomatik. Release yayinlaninca GitHub Actions latest.json'u gunceller;
+  eski surumler ayni sabit adresi okudugu icin guncellemeyi gorur.
+  (Release'i GitHub sitesinden elle yayinlarsaniz da Actions otomatik calisir.)
+
+MUSTERI TARAFI
+  KENE-Updater.exe + kene-update.url dosyalarini eklenti zip'ine koyun.
+  Cift tiklayinca: kontrol eder -> indirir -> SHA-256 dogrular -> VST3 klasorune kurar
+  (yonetici izni gerekirse Windows sorar; DAW kapali olmali).
+
+EKLENTI ICINDEKI GUNCELLEME (v1.0.7'de zaten var)
+  "Check for updates..." menusu ve UPDATE gostergesi derlenmis eklentide mevcut.
+  Adres alani bos (example.invalid) idi; YENI-SURUM/KURULUM bunu otomatik doldurur.
+  Eklenti zip'i yayinlanirken adres her seferinde otomatik yamalanir.
+
+ONEMLI SINIR
+  Eklentinin KAYNAK KODU elimde yok (zip'te sadece derlenmis dosya var), bu yuzden
+  gorseldeki yeni UPDATE dugmesi gercek arayuze henuz cizilmedi; gorsel bir tasarim.
+  Kaynak projeyi (JUCE) verirseniz dugmeyi gercekten eklerim, adres de koda gomulur.

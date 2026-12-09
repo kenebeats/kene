@@ -1,0 +1,50 @@
+name: Publish update manifest
+
+# Runs automatically whenever you publish (or edit) a Release.
+# It rebuilds latest.json for the NEWEST release and publishes it on GitHub Pages.
+# Every installed copy of the plugin (old or new) reads that same fixed address,
+# so all older versions see the new version automatically.
+on:
+  release:
+    types: [published, edited, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build latest.json from the newest release
+        run: |
+          mkdir -p site dl
+          if gh api "repos/${{ github.repository }}/releases/latest" > release.json 2>/dev/null; then
+            zipname=$(jq -r '[.assets[] | select(.name | endswith(".zip"))][0].name' release.json)
+            [ "$zipname" != "null" ] || { echo "Latest release has no .zip asset"; exit 1; }
+            gh release download "$(jq -r .tag_name release.json)" --repo "${{ github.repository }}" --pattern "$zipname" --dir dl
+            bash scripts/make-manifest.sh release.json "dl/$zipname" site/latest.json
+          else
+            echo "No release yet - publishing an empty placeholder"
+          fi
+          cp docs/index.html site/index.html
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
