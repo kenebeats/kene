@@ -1,0 +1,35 @@
+name: Attach plugin zip to release
+
+# Drop a plugin zip into /incoming (name contains e.g. v1_0_8) and push:
+# this creates/updates the Release and then rebuilds latest.json.
+on:
+  push:
+    paths: ['incoming/*.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload zips to releases
+        run: |
+          shopt -s nullglob
+          n=0
+          for z in incoming/*.zip; do
+            ver=$(basename "$z" | grep -oE 'v[0-9]+([_.][0-9]+)+' | head -1 | tr '_' '.')
+            [ -n "$ver" ] || { echo "no version in name: $z"; exit 1; }
+            gh release view "$ver" >/dev/null 2>&1 || gh release create "$ver" --title "KENE AtmosRiser $ver" --notes "KENE AtmosRiser $ver"
+            gh release upload "$ver" "$z" --clobber
+            n=$((n+1))
+          done
+          echo "uploaded=$n" >> "$GITHUB_ENV"
+      - name: Rebuild latest.json
+        if: env.uploaded != '0'
+        run: gh workflow run publish-update.yml
