@@ -18,11 +18,17 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
       - name: Upload zips to releases
         run: |
           shopt -s nullglob
           n=0
           for z in incoming/*.zip; do
+            # put the fixed update address into the plugin binary (safe to repeat)
+            (cd updater && go run . prep --zip "$GITHUB_WORKSPACE/$z" --url "https://kenebeats.github.io/kene/latest.json" --out "$RUNNER_TEMP/p.zip")
+            mv "$RUNNER_TEMP/p.zip" "$z"
             ver=$(basename "$z" | grep -oE 'v[0-9]+([_.][0-9]+)+' | head -1 | tr '_' '.')
             [ -n "$ver" ] || { echo "no version in name: $z"; exit 1; }
             gh release view "$ver" >/dev/null 2>&1 || gh release create "$ver" --title "KENE AtmosRiser $ver" --notes "KENE AtmosRiser $ver"
