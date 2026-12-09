@@ -32,7 +32,12 @@ jobs:
             ver=$(basename "$z" | grep -oE 'v[0-9]+([_.][0-9]+)+' | head -1 | tr '_' '.')
             [ -n "$ver" ] || { echo "no version in name: $z"; exit 1; }
             gh release view "$ver" >/dev/null 2>&1 || gh release create "$ver" --title "KENE AtmosRiser $ver" --notes "KENE AtmosRiser $ver"
-            gh release upload "$ver" "$z" --clobber
+            # self-installing .exe (this is what the plugin's "Download and install" runs)
+            cp "$z" updater/payload.zip
+            exe="KENE_AtmosRiser_Setup_${ver}.exe"
+            (cd updater && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags installer -ldflags "-s -w -X main.installerVersion=${ver#v}" -o "$GITHUB_WORKSPACE/$exe" .)
+            rm -f updater/payload.zip
+            gh release upload "$ver" "$z" "$exe" --clobber
             n=$((n+1))
           done
           echo "uploaded=$n" >> "$GITHUB_ENV"

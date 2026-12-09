@@ -29,6 +29,10 @@ import (
 	"time"
 )
 
+// Set only in the self-installing build (-tags installer): the plugin zip is embedded.
+var embeddedPayload []byte
+var installerVersion = "0.0.0"
+
 // Placeholder compiled into plugin v1.0.7 (51 chars, NUL terminated, no room to grow).
 const placeholderURL = "https://example.invalid/KENE-AtmosRiser/latest.json"
 
@@ -373,7 +377,7 @@ func relaunchAsAdmin() bool {
 	}
 	exe, _ := os.Executable()
 	args := []string{}
-	for _, a := range os.Args[1:] {
+	for _, a := range append(append([]string{}, os.Args[1:]...), "--elevated") {
 		args = append(args, "'"+strings.ReplaceAll(a, "'", "''")+"'")
 	}
 	ps := fmt.Sprintf("Start-Process -FilePath '%s' -Verb RunAs", strings.ReplaceAll(exe, "'", "''"))
@@ -394,6 +398,9 @@ func pause(noPause bool) {
 // ---------- main ----------
 
 func main() {
+	if len(embeddedPayload) > 0 {
+		os.Exit(runInstaller(os.Args[1:]))
+	}
 	args := os.Args[1:]
 	cmd := "update"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -443,6 +450,7 @@ func runUpdate(checkOnly bool, args []string) int {
 	allowHTTP := fs.Bool("allow-http", false, "testing only")
 	noPause := fs.Bool("no-pause", false, "do not wait for Enter")
 	yes := fs.Bool("yes", false, "do not ask for confirmation")
+	elevated := fs.Bool("elevated", false, "internal")
 	fs.Parse(args)
 	defer pause(*noPause)
 
@@ -501,12 +509,28 @@ func runUpdate(checkOnly bool, args []string) int {
 		fmt.Println("ERROR:", err)
 		return 1
 	}
+	if strings.HasSuffix(strings.ToLower(m.URL), ".exe") {
+		exe := filepath.Join(tmp, "KENE_Setup.exe")
+		os.Rename(zp, exe)
+		os.Chmod(exe, 0o755)
+		fmt.Println("Checksum OK. Starting the installer...")
+		c := exec.Command(exe, "--vst3-dir", *vst3Dir)
+		if *noPause {
+			c.Args = append(c.Args, "--no-pause")
+		}
+		c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+		if err := c.Run(); err != nil {
+			fmt.Println("ERROR: installer failed:", err)
+			return 1
+		}
+		return 0
+	}
 	fmt.Println("Checksum OK. Installing to", *vst3Dir)
 	names, err := installZip(zp, *vst3Dir)
 	if err != nil {
 		if errors.Is(err, os.ErrPermission) || strings.Contains(strings.ToLower(err.Error()), "access is denied") {
 			fmt.Println("Administrator permission needed - asking Windows...")
-			if relaunchAsAdmin() {
+			if !*elevated && relaunchAsAdmin() {
 				return 0
 			}
 		}
@@ -517,4 +541,48 @@ func runUpdate(checkOnly bool, args []string) int {
 	os.WriteFile(filepath.Join(sd, "installed-version.txt"), []byte(m.Version), 0o644)
 	fmt.Printf("Done! Installed %s v%s. Restart your DAW (rescan plugins if needed).\n", strings.Join(names, ", "), m.Version)
 	return 0
+}
+
+// runInstaller is the self-installing build: embedded plugin zip -> VST3 folder.
+func runInstaller(args []string) int {
+	fs := flag.NewFlagSet("setup", flag.ExitOnError)
+	vst3Dir := fs.String("vst3-dir", defaultVST3Dir(), "VST3 folder")
+	noPause := fs.Bool("no-pause", false, "do not wait for Enter")
+	elevated := fs.Bool("elevated", false, "internal")
+	fs.Parse(args)
+	defer pause(*noPause)
+
+	fmt.Printf("=== KENE AtmosRiser v%s - Setup ===\n", installerVersion)
+	tmp, err := os.MkdirTemp("", "kene-setup-")
+	if err != nil {
+		fmt.Println("ERROR:", err)
+		return 1
+	}
+	defer os.RemoveAll(tmp)
+	zp := filepath.Join(tmp, "plugin.zip")
+	if err := os.WriteFile(zp, embeddedPayload, 0o644); err != nil {
+		fmt.Println("ERROR:", err)
+		return 1
+	}
+	for attempt := 1; ; attempt++ {
+		names, err := installZip(zp, *vst3Dir)
+		if err == nil {
+			sd := stateDir()
+			os.MkdirAll(sd, 0o755)
+			os.WriteFile(filepath.Join(sd, "installed-version.txt"), []byte(installerVersion), 0o644)
+			fmt.Printf("Done! Installed %s v%s into %s\nNow (re)start your DAW.\n", strings.Join(names, ", "), installerVersion, *vst3Dir)
+			return 0
+		}
+		low := strings.ToLower(err.Error())
+		if !*elevated && (errors.Is(err, os.ErrPermission) || strings.Contains(low, "access is denied")) && relaunchAsAdmin() {
+			fmt.Println("Administrator permission needed - continuing in an elevated window.")
+			return 0
+		}
+		fmt.Println("Could not install:", err)
+		if *noPause || attempt >= 5 {
+			return 1
+		}
+		fmt.Print("Close FL Studio / your DAW completely, then press Enter to try again...")
+		fmt.Scanln()
+	}
 }

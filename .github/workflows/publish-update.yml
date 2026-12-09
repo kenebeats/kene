@@ -33,8 +33,9 @@ jobs:
         run: |
           mkdir -p site dl
           if gh api "repos/${{ github.repository }}/releases/latest" > release.json 2>/dev/null; then
-            zipname=$(jq -r '[.assets[] | select(.name | endswith(".zip"))][0].name' release.json)
-            [ "$zipname" != "null" ] || { echo "Latest release has no .zip asset"; exit 1; }
+            # prefer the self-installing exe; fall back to the zip
+            zipname=$(jq -r '([.assets[] | select(.name | test("Setup.*\\.exe$"))][0] // [.assets[] | select(.name | endswith(".zip"))][0]).name' release.json)
+            [ "$zipname" != "null" ] || { echo "Latest release has no installer or zip asset"; exit 1; }
             gh release download "$(jq -r .tag_name release.json)" --repo "${{ github.repository }}" --pattern "$zipname" --dir dl
             bash scripts/make-manifest.sh release.json "dl/$zipname" site/latest.json
           else
